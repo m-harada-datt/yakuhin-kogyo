@@ -545,181 +545,155 @@
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
-  // ---- サンプルマスタデータ(得意先・商品) ----
-  // 件数を増やしたい場合はこの2配列に行を追加するだけでよい
-  var CUSTOMERS = [
-    { code:"C-10452", full:"株式会社 山吹商店", short:"山吹商店" },
-    { code:"C-20118", full:"株式会社 青葉物流", short:"青葉物流" },
-    { code:"C-30256", full:"ひまわり運輸株式会社", short:"ひまわり運輸" },
-    { code:"C-31789", full:"株式会社 さくら商事", short:"さくら商事" },
-    { code:"C-40021", full:"白樺物産株式会社", short:"白樺物産" },
-    { code:"C-41355", full:"もみじ流通株式会社", short:"もみじ流通" },
-    { code:"C-50112", full:"株式会社 つばき商会", short:"つばき商会" },
-    { code:"C-51298", full:"けやき運送株式会社", short:"けやき運送" },
-    { code:"C-60034", full:"株式会社 あやめ商店", short:"あやめ商店" },
-    { code:"C-61470", full:"なでしこ物流株式会社", short:"なでしこ物流" }
-  ];
+  // ---- Supabase接続(得意先・商品・備考マスタ) ----
+  var supabaseClient = supabase.createClient(
+    "https://reanxqaocyicvgozyoif.supabase.co",
+    "sb_publishable_I14-5Z6rShH4_d0ndpXoEw_7dAiPMvr"
+  );
 
-  var ITEMS = [
-    { code:"P-3390", name:"段ボール箱 L", qty:200, price:148 },
-    { code:"P-1187", name:"緩衝材 ロール", qty:15, price:2600 },
-    { code:"P-2201", name:"OPPテープ 50mm", qty:30, price:320 },
-    { code:"P-4415", name:"ガムテープ 布", qty:24, price:480 },
-    { code:"B-1002", name:"エアパッキン", qty:20, price:1850 },
-    { code:"B-2050", name:"紙紐(麻)", qty:40, price:210 },
-    { code:"C-3312", name:"PPバンド", qty:12, price:970 },
-    { code:"C-4470", name:"結束機用替刃", qty:5, price:3200 },
-    { code:"D-5581", name:"段ボール箱 S", qty:300, price:88 },
-    { code:"D-5582", name:"段ボール箱 M", qty:250, price:118 }
-  ];
-
-  var SHIPPING_OPTIONS = ["着払・当社負担なし", "元払・当社負担", "着払", "元払"];
-  var DATE_OPTIONS = ["火・金のみ", "指定なし", "月曜のみ", "水曜のみ", "木・土", "火のみ", "金のみ", "水・土", "火・木", "月・水・金", "木のみ"];
-  var HANDLING_OPTIONS = ["検品書 同梱", "-"];
-  var FREE_TEXTS = [
-    "荷受けは平置き指定。パレット不可。事前にTEL連絡してから配送。",
-    "まとめ買い時は個包装のまま納品。",
-    "検収書は月末締めでまとめて送付。",
-    "納品時は必ず事前連絡。",
-    "検品書は不要。",
-    "段積み厳禁。",
-    "配送前に必ずTEL連絡。",
-    "特になし。",
-    "納品書は3部必要。",
-    "個口ごとにラベル貼付。",
-    "時間指定は午前中のみ可。",
-    "検収は入荷後1週間以内。",
-    "荷姿は段ボール梱包指定。",
-    "検品書は納品書と同封。",
-    "荷受け時間は9-17時。",
-    "大口注文時は事前連絡必須。"
-  ];
-
-  // 得意先×商品のインデックスから備考を決定論的に生成(見た目確認用のダミー生成ロジック)
-  function getRemark(custIdx, itemIdx){
-    return {
-      shipping: SHIPPING_OPTIONS[(custIdx + itemIdx) % SHIPPING_OPTIONS.length],
-      rate: (84 + ((custIdx * 3 + itemIdx * 7) % 12)).toFixed(1) + "%",
-      date: DATE_OPTIONS[(custIdx * 2 + itemIdx) % DATE_OPTIONS.length],
-      handling: HANDLING_OPTIONS[(custIdx + itemIdx) % HANDLING_OPTIONS.length],
-      free: FREE_TEXTS[(custIdx * 5 + itemIdx) % FREE_TEXTS.length]
-    };
-  }
-
+  var CUSTOMERS = [];
+  var ITEMS = [];
   var REMARKS = {};
   var CUST_NAMES = {};
-  CUSTOMERS.forEach(function(c, ci){
-    CUST_NAMES[c.code] = c.full;
-    ITEMS.forEach(function(it, ii){
-      var r = getRemark(ci, ii);
-      REMARKS[c.code + "|" + it.code] = {
-        cust: c.short,
-        item: it.name + "(" + it.code + ")",
-        shipping: r.shipping, rate: r.rate, date: r.date, handling: r.handling, free: r.free
+
+  async function loadData(){
+    var custRes = await supabaseClient.from('customers').select('*').order('id');
+    var itemRes = await supabaseClient.from('items').select('*').order('id');
+    var remarkRes = await supabaseClient.from('remarks').select('*');
+    if(custRes.error) throw custRes.error;
+    if(itemRes.error) throw itemRes.error;
+    if(remarkRes.error) throw remarkRes.error;
+
+    CUSTOMERS = custRes.data;
+    ITEMS = itemRes.data;
+
+    var custShort = {}, itemName = {};
+    CUSTOMERS.forEach(function(c){ CUST_NAMES[c.code] = c.full_name; custShort[c.code] = c.short; });
+    ITEMS.forEach(function(it){ itemName[it.code] = it.name; });
+
+    remarkRes.data.forEach(function(r){
+      REMARKS[r.cust_code + "|" + r.item_code] = {
+        cust: custShort[r.cust_code],
+        item: itemName[r.item_code] + "(" + r.item_code + ")",
+        shipping: r.shipping, rate: r.rate, date: r.delivery_date, handling: r.handling, free: r.free_text
       };
     });
-  });
+  }
 
   // ---- 受注入力画面: 得意先セレクトと商品明細を描画 ----
-  var custSelect = document.getElementById('custSelect');
-  custSelect.innerHTML = CUSTOMERS.map(function(c){
-    return '<option value="' + c.code + '">' + c.code + '(' + c.short + ')</option>';
-  }).join('');
+  function renderOrderPanel(){
+    var custSelect = document.getElementById('custSelect');
+    custSelect.innerHTML = CUSTOMERS.map(function(c){
+      return '<option value="' + c.code + '">' + c.code + '(' + c.short + ')</option>';
+    }).join('');
 
-  var orderLinesBody = document.getElementById('orderLines');
-  orderLinesBody.innerHTML = ITEMS.map(function(it, idx){
-    return '<tr' + (idx === 0 ? ' class="active"' : '') + ' data-code="' + it.code + '" style="cursor:pointer;">' +
-      '<td class="code">' + it.code + '</td><td>' + it.name + '</td><td>' + it.qty + '</td><td>¥' + it.price.toLocaleString() + '</td></tr>';
-  }).join('');
+    var orderLinesBody = document.getElementById('orderLines');
+    orderLinesBody.innerHTML = ITEMS.map(function(it, idx){
+      return '<tr' + (idx === 0 ? ' class="active"' : '') + ' data-code="' + it.code + '" style="cursor:pointer;">' +
+        '<td class="code">' + it.code + '</td><td>' + it.name + '</td><td>' + it.qty + '</td><td>¥' + it.price.toLocaleString() + '</td></tr>';
+    }).join('');
 
-  var rows = orderLinesBody.querySelectorAll('tr');
-  var state = { cust: CUSTOMERS[0].code, item: ITEMS[0].code };
+    var rows = orderLinesBody.querySelectorAll('tr');
+    var state = { cust: CUSTOMERS[0].code, item: ITEMS[0].code };
 
-  function renderRemark(){
-    var key = state.cust + '|' + state.item;
-    var r = REMARKS[key];
-    if(!r) return;
-    document.getElementById('custName').textContent = CUST_NAMES[state.cust];
-    document.getElementById('remarkTarget').textContent = r.cust + ' × ' + r.item;
-    document.getElementById('rmShipping').textContent = r.shipping;
-    document.getElementById('rmRate').textContent = r.rate;
-    document.getElementById('rmDate').textContent = r.date;
-    document.getElementById('rmHandling').textContent = r.handling;
-    document.getElementById('rmFree').textContent = r.free;
-  }
+    function renderRemark(){
+      var key = state.cust + '|' + state.item;
+      var r = REMARKS[key];
+      if(!r) return;
+      document.getElementById('custName').textContent = CUST_NAMES[state.cust];
+      document.getElementById('remarkTarget').textContent = r.cust + ' × ' + r.item;
+      document.getElementById('rmShipping').textContent = r.shipping;
+      document.getElementById('rmRate').textContent = r.rate;
+      document.getElementById('rmDate').textContent = r.date;
+      document.getElementById('rmHandling').textContent = r.handling;
+      document.getElementById('rmFree').textContent = r.free;
+    }
 
-  custSelect.addEventListener('change', function(){
-    state.cust = this.value;
-    renderRemark();
-  });
-
-  rows.forEach(function(row){
-    row.addEventListener('click', function(){
-      rows.forEach(function(r){ r.classList.remove('active'); });
-      row.classList.add('active');
-      state.item = row.getAttribute('data-code');
+    custSelect.addEventListener('change', function(){
+      state.cust = this.value;
       renderRemark();
     });
-  });
 
-  renderRemark();
-
-  // ---- 検索画面: マスタ一覧を描画 ----
-  var masterBody = document.getElementById('masterBody');
-  var masterHtml = '';
-  CUSTOMERS.forEach(function(c, ci){
-    ITEMS.forEach(function(it, ii){
-      var r = getRemark(ci, ii);
-      masterHtml += '<tr><td class="mono">' + c.code + '</td><td>' + c.short + '</td><td class="mono">' + it.code + '</td><td>' + it.name + '</td>' +
-        '<td>' + r.shipping + '</td><td class="mono">' + r.rate + '</td><td>' + r.date + '</td><td>' + r.handling + '</td></tr>';
+    rows.forEach(function(row){
+      row.addEventListener('click', function(){
+        rows.forEach(function(r){ r.classList.remove('active'); });
+        row.classList.add('active');
+        state.item = row.getAttribute('data-code');
+        renderRemark();
+      });
     });
-  });
-  masterBody.innerHTML = masterHtml;
 
-  // ---- 検索画面の絞り込み ----
-  var searchCust = document.getElementById('searchCust');
-  var searchItem = document.getElementById('searchItem');
-  var searchField = document.getElementById('searchField');
-  var searchClear = document.getElementById('searchClear');
-  var masterRows = masterBody.querySelectorAll('tr');
-  var hitCount = document.getElementById('hitCount');
-  var FIELD_COL = { "送料":4, "掛け率":5, "配送日指定":6 };
-
-  function applyFilter(){
-    var custQ = searchCust.value.trim().toLowerCase();
-    var itemQ = searchItem.value.trim().toLowerCase();
-    var fieldQ = searchField.value;
-    var visible = 0;
-    masterRows.forEach(function(row){
-      var cells = row.children;
-      var custText = (cells[0].textContent + cells[1].textContent).toLowerCase();
-      var itemText = (cells[2].textContent + cells[3].textContent).toLowerCase();
-      var matchCust = !custQ || custText.indexOf(custQ) !== -1;
-      var matchItem = !itemQ || itemText.indexOf(itemQ) !== -1;
-      var show = matchCust && matchItem;
-      row.classList.toggle('hidden', !show);
-      if(show) visible++;
-
-      for(var col=4; col<=6; col++){ cells[col].style.background = ''; }
-      if(show && fieldQ && FIELD_COL[fieldQ] !== undefined){
-        cells[FIELD_COL[fieldQ]].style.background = '#FBF1DC';
-      }
-    });
-    hitCount.textContent = visible;
+    renderRemark();
   }
 
-  searchCust.addEventListener('input', applyFilter);
-  searchItem.addEventListener('input', applyFilter);
-  searchField.addEventListener('change', applyFilter);
-  searchClear.addEventListener('click', function(){
-    searchCust.value = '';
-    searchItem.value = '';
-    searchField.value = '';
-    applyFilter();
-  });
+  // ---- 検索画面: マスタ一覧を描画 ----
+  function renderSearchPanel(){
+    var masterBody = document.getElementById('masterBody');
+    var masterHtml = '';
+    CUSTOMERS.forEach(function(c){
+      ITEMS.forEach(function(it){
+        var r = REMARKS[c.code + '|' + it.code];
+        if(!r) return;
+        masterHtml += '<tr><td class="mono">' + c.code + '</td><td>' + c.short + '</td><td class="mono">' + it.code + '</td><td>' + it.name + '</td>' +
+          '<td>' + r.shipping + '</td><td class="mono">' + r.rate + '</td><td>' + r.date + '</td><td>' + r.handling + '</td></tr>';
+      });
+    });
+    masterBody.innerHTML = masterHtml;
 
-  applyFilter();
+    var searchCust = document.getElementById('searchCust');
+    var searchItem = document.getElementById('searchItem');
+    var searchField = document.getElementById('searchField');
+    var searchClear = document.getElementById('searchClear');
+    var masterRows = masterBody.querySelectorAll('tr');
+    var hitCount = document.getElementById('hitCount');
+    var FIELD_COL = { "送料":4, "掛け率":5, "配送日指定":6 };
+
+    function applyFilter(){
+      var custQ = searchCust.value.trim().toLowerCase();
+      var itemQ = searchItem.value.trim().toLowerCase();
+      var fieldQ = searchField.value;
+      var visible = 0;
+      masterRows.forEach(function(row){
+        var cells = row.children;
+        var custText = (cells[0].textContent + cells[1].textContent).toLowerCase();
+        var itemText = (cells[2].textContent + cells[3].textContent).toLowerCase();
+        var matchCust = !custQ || custText.indexOf(custQ) !== -1;
+        var matchItem = !itemQ || itemText.indexOf(itemQ) !== -1;
+        var show = matchCust && matchItem;
+        row.classList.toggle('hidden', !show);
+        if(show) visible++;
+
+        for(var col=4; col<=6; col++){ cells[col].style.background = ''; }
+        if(show && fieldQ && FIELD_COL[fieldQ] !== undefined){
+          cells[FIELD_COL[fieldQ]].style.background = '#FBF1DC';
+        }
+      });
+      hitCount.textContent = visible;
+    }
+
+    searchCust.addEventListener('input', applyFilter);
+    searchItem.addEventListener('input', applyFilter);
+    searchField.addEventListener('change', applyFilter);
+    searchClear.addEventListener('click', function(){
+      searchCust.value = '';
+      searchItem.value = '';
+      searchField.value = '';
+      applyFilter();
+    });
+
+    applyFilter();
+  }
+
+  loadData().then(function(){
+    renderOrderPanel();
+    renderSearchPanel();
+  }).catch(function(err){
+    console.error('Supabaseからのデータ取得に失敗しました', err);
+    document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
+      '<div style="background:#F7E9E6;border:1px solid #B4483A;padding:12px;border-radius:4px;color:#B4483A;">データの読み込みに失敗しました。しばらくしてから再読み込みしてください。</div>');
+  });
 </script>
 </body>
 </html>
